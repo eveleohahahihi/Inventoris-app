@@ -6,24 +6,25 @@ const app = {
     html5QrcodeScanner: null,
     currentScanMode: 'IN', // 'IN' or 'OUT'
     itemsCache: [], // Cache to avoid excessive reads
-    
-    // Default config if user hasn't set one
+
+    // User's Secure Firebase Config
     firebaseConfig: {
-        // We will use a mock DB if no config is provided to ensure app works immediately for demo.
+        apiKey: "AIzaSyBSkl-yp20QsOe1oaIDgiEGgiIMc6PhevA",
+        authDomain: "inventoriseveleo.firebaseapp.com",
+        projectId: "inventoriseveleo",
+        storageBucket: "inventoriseveleo.firebasestorage.app",
+        messagingSenderId: "25266480089",
+        appId: "1:25266480089:web:570d2a0afbc724b5beefc8"
     },
 
-    init: function() {
+    init: function () {
         this.setupNavigation();
-        this.loadFirebaseConfig();
         this.initFirebase();
-        this.setupScanModeListeners();
         this.setupForms();
-        
-        // Initial load
-        this.navigate('dashboard');
+        this.setupScanModeListeners();
     },
 
-    setupNavigation: function() {
+    setupNavigation: function () {
         document.querySelectorAll('.nav-btn').forEach(btn => {
             btn.addEventListener('click', (e) => {
                 const target = btn.getAttribute('data-target');
@@ -32,7 +33,7 @@ const app = {
         });
     },
 
-    navigate: function(viewId) {
+    navigate: function (viewId) {
         // Update nav buttons
         document.querySelectorAll('.nav-btn').forEach(btn => {
             btn.classList.remove('active');
@@ -69,115 +70,76 @@ const app = {
                 this.loadReports();
                 break;
             case 'settings':
-                const storedConfig = localStorage.getItem('trackify_firebase_config');
-                if (storedConfig) {
-                    document.getElementById('firebase-config-input').value = storedConfig;
-                }
+                // Settings view logic if any
                 break;
         }
     },
 
     // --- FIREBASE LOGIC ---
-    
-    loadFirebaseConfig: function() {
-        const storedConfig = localStorage.getItem('trackify_firebase_config');
-        if (storedConfig) {
-            try {
-                this.firebaseConfig = JSON.parse(storedConfig);
-            } catch (e) {
-                console.error("Invalid Firebase Config format");
-            }
-        }
-    },
 
-    saveFirebaseConfig: function() {
-        const val = document.getElementById('firebase-config-input').value;
-        if (!val.trim()) {
-            localStorage.removeItem('trackify_firebase_config');
-            this.showToast("Menggunakan Local Storage (Demo Mode)");
-            setTimeout(() => window.location.reload(), 1000);
-            return;
-        }
-        
+    initFirebase: function () {
         try {
-            JSON.parse(val); // Validate JSON
-            localStorage.setItem('trackify_firebase_config', val);
-            this.showToast("Konfigurasi disimpan. Reloading...");
-            setTimeout(() => window.location.reload(), 1000);
+            firebase.initializeApp(this.firebaseConfig);
+            this.db = firebase.firestore();
+            this.auth = firebase.auth();
+            console.log("Firebase initialized");
+
+            // Listen for auth state changes
+            this.auth.onAuthStateChanged((user) => {
+                if (user) {
+                    // User is signed in
+                    document.getElementById('login-container').classList.add('hidden');
+                    document.getElementById('app-container').classList.remove('hidden');
+
+                    // Initial load after login
+                    this.navigate('dashboard');
+                } else {
+                    // No user is signed in
+                    document.getElementById('app-container').classList.add('hidden');
+                    document.getElementById('login-container').classList.remove('hidden');
+                }
+            });
         } catch (e) {
-            alert("Format JSON tidak valid!");
+            console.error("Firebase init error", e);
+            alert("Gagal koneksi ke database. Pastikan koneksi internet stabil.");
         }
     },
 
-    initFirebase: function() {
-        const isDemo = Object.keys(this.firebaseConfig).length === 0;
-        
-        if (isDemo) {
-            console.log("Running in DEMO mode (Local Storage)");
-            // Use local storage wrapper for DB
-            this.db = this.getLocalStorageMockDB();
-        } else {
+    handleLogin: async function (e) {
+        e.preventDefault();
+        const email = document.getElementById('login-email').value;
+        const password = document.getElementById('login-password').value;
+        const btn = document.getElementById('btn-login');
+
+        btn.disabled = true;
+        btn.innerHTML = '<i class="lucide-loader"></i> Masuk...';
+
+        try {
+            await this.auth.signInWithEmailAndPassword(email, password);
+            this.showToast("Berhasil Login!");
+        } catch (error) {
+            console.error(error);
+            alert("Gagal Login: " + error.message);
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = 'Login';
+        }
+    },
+
+    handleLogout: async function () {
+        if (confirm("Yakin ingin keluar?")) {
             try {
-                firebase.initializeApp(this.firebaseConfig);
-                this.db = firebase.firestore();
-                console.log("Firebase initialized");
-            } catch (e) {
-                console.error("Firebase init error", e);
-                this.showToast("Gagal connect Firebase. Menggunakan mode Demo.");
-                this.db = this.getLocalStorageMockDB();
+                await this.auth.signOut();
+                this.showToast("Berhasil Logout");
+            } catch (error) {
+                console.error(error);
             }
         }
-    },
-
-    // --- MOCK DB (Local Storage fallback if no Firebase) ---
-    getLocalStorageMockDB: function() {
-        return {
-            collection: (colName) => ({
-                add: async (data) => {
-                    let items = JSON.parse(localStorage.getItem(`db_${colName}`) || '[]');
-                    const id = Date.now().toString();
-                    items.push({ id, ...data });
-                    localStorage.setItem(`db_${colName}`, JSON.stringify(items));
-                    return { id };
-                },
-                doc: (id) => ({
-                    set: async (data) => {
-                        let items = JSON.parse(localStorage.getItem(`db_${colName}`) || '[]');
-                        items = items.filter(i => i.id !== id);
-                        items.push({ id, ...data });
-                        localStorage.setItem(`db_${colName}`, JSON.stringify(items));
-                    },
-                    update: async (data) => {
-                        let items = JSON.parse(localStorage.getItem(`db_${colName}`) || '[]');
-                        let idx = items.findIndex(i => i.id === id);
-                        if(idx > -1) {
-                            items[idx] = { ...items[idx], ...data };
-                            localStorage.setItem(`db_${colName}`, JSON.stringify(items));
-                        }
-                    },
-                    delete: async () => {
-                        let items = JSON.parse(localStorage.getItem(`db_${colName}`) || '[]');
-                        items = items.filter(i => i.id !== id);
-                        localStorage.setItem(`db_${colName}`, JSON.stringify(items));
-                    }
-                }),
-                get: async () => {
-                    let items = JSON.parse(localStorage.getItem(`db_${colName}`) || '[]');
-                    // Mock query snapshot
-                    return {
-                        docs: items.map(item => ({
-                            id: item.id,
-                            data: () => item
-                        }))
-                    };
-                }
-            })
-        };
     },
 
     // --- DASHBOARD ---
-    
-    loadDashboardData: async function() {
+
+    loadDashboardData: async function () {
         try {
             // Get all items for total
             const itemsSnap = await this.db.collection('items').get();
@@ -191,13 +153,13 @@ const app = {
             const transSnap = await this.db.collection('transactions').get();
             let inBulanIni = 0;
             let outBulanIni = 0;
-            
+
             const now = new Date();
             const currentMonth = now.getMonth();
             const currentYear = now.getFullYear();
 
             // Sort transactions by date desc for recent table
-            let transactions = transSnap.docs.map(d => ({id: d.id, ...d.data()}));
+            let transactions = transSnap.docs.map(d => ({ id: d.id, ...d.data() }));
             transactions.sort((a, b) => new Date(b.date) - new Date(a.date));
 
             transactions.forEach(t => {
@@ -214,7 +176,7 @@ const app = {
             // Populate recent table
             const tbody = document.querySelector('#recent-table tbody');
             tbody.innerHTML = '';
-            
+
             if (transactions.length === 0) {
                 tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">Belum ada transaksi</td></tr>';
             } else {
@@ -237,11 +199,11 @@ const app = {
     },
 
     // --- ITEMS (MASTER DATA) ---
-    
-    loadItems: async function() {
+
+    loadItems: async function () {
         const container = document.getElementById('items-container');
         container.innerHTML = '<div class="text-center text-muted w-full py-8">Memuat data...</div>';
-        
+
         try {
             const snap = await this.db.collection('items').get();
             this.itemsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -252,10 +214,10 @@ const app = {
         }
     },
 
-    renderItems: function(items) {
+    renderItems: function (items) {
         const container = document.getElementById('items-container');
         container.innerHTML = '';
-        
+
         if (items.length === 0) {
             container.innerHTML = '<div class="text-center text-muted w-full py-8">Belum ada barang. Silakan tambah barang baru.</div>';
             return;
@@ -290,29 +252,29 @@ const app = {
         lucide.createIcons();
     },
 
-    filterItems: function() {
+    filterItems: function () {
         const q = document.getElementById('search-item').value.toLowerCase();
-        const filtered = this.itemsCache.filter(item => 
+        const filtered = this.itemsCache.filter(item =>
             item.name.toLowerCase().includes(q) || item.id.toLowerCase().includes(q)
         );
         this.renderItems(filtered);
     },
 
-    setupForms: function() {
+    setupForms: function () {
         // Add Item Form
         document.getElementById('form-add-item').addEventListener('submit', async (e) => {
             e.preventDefault();
             const btn = document.getElementById('btn-save-item');
             btn.disabled = true;
             btn.textContent = "Menyimpan...";
-            
+
             const name = document.getElementById('input-item-name').value;
             const cost = document.getElementById('input-item-cost').value;
             const price = document.getElementById('input-item-price').value;
             const stock = document.getElementById('input-item-stock').value;
-            
+
             const id = 'BRG-' + Math.floor(1000 + Math.random() * 9000); // Generate simple ID
-            
+
             try {
                 await this.db.collection('items').doc(id).set({
                     name: name,
@@ -341,7 +303,7 @@ const app = {
             const name = document.getElementById('edit-item-name').value;
             const cost = document.getElementById('edit-item-cost').value;
             const price = document.getElementById('edit-item-price').value;
-            
+
             try {
                 await this.db.collection('items').doc(id).update({
                     name: name,
@@ -364,64 +326,64 @@ const app = {
             const type = document.getElementById('transaction-type').value;
             const qty = parseInt(document.getElementById('transaction-qty').value);
             const note = document.getElementById('transaction-note').value;
-            
+
             await this.processTransaction(itemId, type, qty, note);
             this.closeModal('modal-transaction');
             document.getElementById('form-transaction').reset();
-            
+
             // Resume scanner if in scan view
-            if(document.getElementById('view-scan').classList.contains('active')) {
-                 if(this.html5QrcodeScanner) {
-                     this.html5QrcodeScanner.resume();
-                 }
+            if (document.getElementById('view-scan').classList.contains('active')) {
+                if (this.html5QrcodeScanner) {
+                    this.html5QrcodeScanner.resume();
+                }
             }
         });
-        
+
         // Manual Barcode Entry
         document.getElementById('form-manual-entry').addEventListener('submit', (e) => {
             e.preventDefault();
             const barcode = document.getElementById('manual-barcode-input').value;
-            if(barcode) {
+            if (barcode) {
                 this.handleBarcodeScan(barcode);
                 document.getElementById('manual-barcode-input').value = '';
             }
         });
-        
+
         // Print Button
         document.getElementById('btn-do-print').addEventListener('click', () => {
             this.executePrint();
         });
     },
 
-    openEditModal: function(id) {
+    openEditModal: function (id) {
         const item = this.itemsCache.find(i => i.id === id);
-        if(!item) return;
-        
+        if (!item) return;
+
         document.getElementById('edit-item-id').value = item.id;
         document.getElementById('edit-item-name').value = item.name;
         document.getElementById('edit-item-cost').value = item.cost;
         document.getElementById('edit-item-price').value = item.price;
-        
+
         this.showModal('modal-edit-item');
     },
 
-    deleteItem: async function() {
+    deleteItem: async function () {
         const id = document.getElementById('edit-item-id').value;
-        if(confirm("Yakin ingin menghapus barang ini?")) {
+        if (confirm("Yakin ingin menghapus barang ini?")) {
             try {
                 await this.db.collection('items').doc(id).delete();
                 this.showToast("Barang dihapus");
                 this.closeModal('modal-edit-item');
                 this.loadItems();
-            } catch(e) {
+            } catch (e) {
                 alert("Gagal menghapus");
             }
         }
     },
 
     // --- SCANNER ---
-    
-    setupScanModeListeners: function() {
+
+    setupScanModeListeners: function () {
         document.querySelectorAll('input[name="scanMode"]').forEach(radio => {
             radio.addEventListener('change', (e) => {
                 this.currentScanMode = e.target.value;
@@ -429,8 +391,8 @@ const app = {
         });
     },
 
-    startScanner: function() {
-        if(this.html5QrcodeScanner) return; // already running
+    startScanner: function () {
+        if (this.html5QrcodeScanner) return; // already running
 
         // Ensure we have latest items cached for fast lookups
         this.db.collection('items').get().then(snap => {
@@ -439,13 +401,13 @@ const app = {
 
         this.html5QrcodeScanner = new Html5Qrcode("reader");
         const config = { fps: 10, qrbox: { width: 250, height: 150 } };
-        
+
         this.html5QrcodeScanner.start(
             { facingMode: "environment" },
             config,
             (decodedText, decodedResult) => {
                 // Pause scanner to prevent multiple triggers
-                if(this.html5QrcodeScanner.getState() === 2) { // 2 = SCANNING
+                if (this.html5QrcodeScanner.getState() === 2) { // 2 = SCANNING
                     this.html5QrcodeScanner.pause(true);
                 }
                 this.handleBarcodeScan(decodedText);
@@ -463,7 +425,7 @@ const app = {
         });
     },
 
-    stopScanner: function() {
+    stopScanner: function () {
         if (this.html5QrcodeScanner) {
             this.html5QrcodeScanner.stop().then(() => {
                 this.html5QrcodeScanner = null;
@@ -471,34 +433,34 @@ const app = {
         }
     },
 
-    handleBarcodeScan: function(barcode) {
+    handleBarcodeScan: function (barcode) {
         // Find item in cache
         const item = this.itemsCache.find(i => i.id === barcode);
-        
+
         if (!item) {
             alert(`Barang dengan ID ${barcode} tidak ditemukan!`);
-            if(this.html5QrcodeScanner) this.html5QrcodeScanner.resume();
+            if (this.html5QrcodeScanner) this.html5QrcodeScanner.resume();
             return;
         }
 
         // Open Transaction Modal
         document.getElementById('transaction-title').textContent = this.currentScanMode === 'IN' ? 'Barang Masuk' : 'Barang Keluar';
         document.getElementById('transaction-title').className = this.currentScanMode === 'IN' ? 'text-green-500 font-bold' : 'text-red-500 font-bold';
-        
+
         document.getElementById('transaction-item-name').textContent = item.name;
         document.getElementById('transaction-item-stock').textContent = item.stock;
-        
+
         document.getElementById('transaction-item-id').value = item.id;
         document.getElementById('transaction-type').value = this.currentScanMode;
         document.getElementById('transaction-qty').value = 1;
         document.getElementById('transaction-note').value = '';
-        
+
         this.showModal('modal-transaction');
     },
 
-    processTransaction: async function(itemId, type, qty, note) {
+    processTransaction: async function (itemId, type, qty, note) {
         const item = this.itemsCache.find(i => i.id === itemId);
-        if(!item) return;
+        if (!item) return;
 
         let newStock = item.stock;
         if (type === 'IN') {
@@ -514,7 +476,7 @@ const app = {
         try {
             // Update stock
             await this.db.collection('items').doc(itemId).update({ stock: newStock });
-            
+
             // Record transaction
             await this.db.collection('transactions').add({
                 itemId: itemId,
@@ -527,7 +489,7 @@ const app = {
 
             // Update cache
             item.stock = newStock;
-            
+
             this.showToast(`Transaksi berhasil: ${type} ${qty} ${item.name}`);
         } catch (e) {
             console.error(e);
@@ -536,14 +498,14 @@ const app = {
     },
 
     // --- BLUETOOTH PRINTING ---
-    
+
     currentPrintData: null,
 
-    openPrintModal: function(id, name, price) {
+    openPrintModal: function (id, name, price) {
         document.getElementById('print-item-name').textContent = name;
         document.getElementById('print-item-id').textContent = id;
         document.getElementById('print-item-price').textContent = `Rp ${this.formatRp(price)}`;
-        
+
         // Generate Barcode SVG
         JsBarcode("#print-barcode-svg", id, {
             format: "CODE128",
@@ -559,7 +521,7 @@ const app = {
         this.showModal('modal-print');
     },
 
-    executePrint: async function() {
+    executePrint: async function () {
         if (!navigator.bluetooth) {
             alert("Web Bluetooth API tidak didukung di browser ini. Gunakan Chrome di Android.");
             return;
@@ -584,7 +546,7 @@ const app = {
             });
 
             const server = await device.gatt.connect();
-            
+
             // Find appropriate service and characteristic (ESC/POS typical)
             const service = await server.getPrimaryService('000018f0-0000-1000-8000-00805f9b34fb');
             const characteristic = await service.getCharacteristic('00002af1-0000-1000-8000-00805f9b34fb'); // Write without response
@@ -593,15 +555,15 @@ const app = {
             // This is a very simplified ESC/POS generation for demo.
             // Real printing of barcode requires specific ESC/POS barcode commands.
             const encoder = new TextEncoder();
-            
+
             // Initialize printer: ESC @
             let data = new Uint8Array([0x1B, 0x40]);
             await characteristic.writeValue(data);
-            
+
             // Text Name
             let text = `${this.currentPrintData.name}\nRp ${this.formatRp(this.currentPrintData.price)}\nID: ${this.currentPrintData.id}\n\n\n`;
             await characteristic.writeValue(encoder.encode(text));
-            
+
             this.showToast("Berhasil mencetak");
             this.closeModal('modal-print');
 
@@ -614,21 +576,21 @@ const app = {
         }
     },
 
-    testPrinter: function() {
+    testPrinter: function () {
         this.currentPrintData = { name: "Test Printer", price: 1000, id: "TEST-123" };
         this.executePrint();
     },
 
     // --- REPORTS ---
-    
-    loadReports: async function() {
+
+    loadReports: async function () {
         const tbody = document.querySelector('#reports-table tbody');
         tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">Memuat data...</td></tr>';
-        
+
         try {
             const snap = await this.db.collection('transactions').orderBy('date', 'desc').limit(100).get();
             tbody.innerHTML = '';
-            
+
             if (snap.docs.length === 0) {
                 tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">Belum ada transaksi</td></tr>';
                 return;
@@ -639,7 +601,7 @@ const app = {
                 const badgeClass = t.type === 'IN' ? 'badge-in' : 'badge-out';
                 const tr = document.createElement('tr');
                 tr.innerHTML = `
-                    <td class="font-mono text-xs">${doc.id.substring(0,8)}</td>
+                    <td class="font-mono text-xs">${doc.id.substring(0, 8)}</td>
                     <td>${new Date(t.date).toLocaleString('id-ID')}</td>
                     <td><span class="${badgeClass}">${t.type}</span></td>
                     <td>${t.itemName} <br><span class="text-xs text-muted font-mono">${t.itemId}</span></td>
@@ -654,11 +616,11 @@ const app = {
         }
     },
 
-    exportCSV: async function() {
+    exportCSV: async function () {
         try {
             const snap = await this.db.collection('transactions').orderBy('date', 'desc').get();
             let csvContent = "ID Transaksi,Tanggal,Jenis,ID Barang,Nama Barang,Jumlah,Keterangan\n";
-            
+
             snap.docs.forEach(doc => {
                 const t = doc.data();
                 const row = [
@@ -682,7 +644,7 @@ const app = {
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
-            
+
             this.showToast("CSV Berhasil di-download");
         } catch (e) {
             console.error(e);
@@ -690,42 +652,42 @@ const app = {
         }
     },
 
-    executeTutupBuku: async function() {
-        if(!confirm("YAKIN INGIN MENGHAPUS SEMUA TRANSAKSI SEBELUMNYA? Pastikan sudah di-backup/export.")) return;
-        
+    executeTutupBuku: async function () {
+        if (!confirm("YAKIN INGIN MENGHAPUS SEMUA TRANSAKSI SEBELUMNYA? Pastikan sudah di-backup/export.")) return;
+
         try {
             // Delete all transactions (simplified batch delete)
             const snap = await this.db.collection('transactions').get();
             const batchPromises = snap.docs.map(doc => this.db.collection('transactions').doc(doc.id).delete());
             await Promise.all(batchPromises);
-            
+
             this.showToast("Buku berhasil ditutup. Riwayat dikosongkan.");
             this.closeModal('modal-tutup-buku');
             this.loadReports();
-        } catch(e) {
+        } catch (e) {
             console.error(e);
             alert("Gagal melakukan tutup buku");
         }
     },
 
     // --- UTILITIES ---
-    
-    showModal: function(id) {
+
+    showModal: function (id) {
         document.getElementById(id).classList.add('show');
     },
 
-    closeModal: function(id) {
+    closeModal: function (id) {
         document.getElementById(id).classList.remove('show');
     },
 
-    showToast: function(msg) {
+    showToast: function (msg) {
         const toast = document.getElementById('toast');
         document.getElementById('toast-message').textContent = msg;
         toast.classList.add('show');
         setTimeout(() => toast.classList.remove('show'), 3000);
     },
 
-    formatRp: function(num) {
+    formatRp: function (num) {
         return new Intl.NumberFormat('id-ID').format(num);
     }
 };

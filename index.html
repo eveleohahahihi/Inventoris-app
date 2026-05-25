@@ -1,23 +1,25 @@
 <!DOCTYPE html>
 <html lang="id">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Trackify - Modern Inventory</title>
-    
+
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    
+
     <!-- CSS -->
     <link rel="stylesheet" href="style.css">
-    
+
     <!-- Icons (Lucide) -->
     <script src="https://unpkg.com/lucide@latest"></script>
 
     <!-- Firebase SDKs (v8 compat for simplicity in vanilla JS without bundler) -->
     <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
 
     <!-- JsBarcode -->
@@ -26,8 +28,31 @@
     <!-- HTML5 QRCode -->
     <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
 </head>
+
 <body>
-    <div class="app-container">
+    <!-- Login Container -->
+    <div id="login-container" class="login-container hidden">
+        <div class="login-card glass-card">
+            <div class="logo justify-center mb-6" style="display:flex;">
+                <i data-lucide="boxes" class="icon-accent" style="width:32px;height:32px;"></i>
+                <span style="font-size: 2rem;">Trackify</span>
+            </div>
+            <h2 class="text-center mb-6">Login Sistem</h2>
+            <form id="form-login" onsubmit="app.handleLogin(event)">
+                <div class="form-group">
+                    <label>Email</label>
+                    <input type="email" id="login-email" class="input-glass" placeholder="admin@trackify.com" required>
+                </div>
+                <div class="form-group">
+                    <label>Password</label>
+                    <input type="password" id="login-password" class="input-glass" required>
+                </div>
+                <button type="submit" id="btn-login" class="btn-primary w-full mt-4">Login</button>
+            </form>
+        </div>
+    </div>
+
+    <div id="app-container" class="app-container hidden">
         <!-- Navigation Bar -->
         <nav class="glass-nav">
             <div class="logo">
@@ -57,7 +82,7 @@
 
         <!-- Main Content Area -->
         <main class="content-area">
-            
+
             <!-- Dashboard View -->
             <section id="view-dashboard" class="view active">
                 <header class="view-header">
@@ -95,7 +120,7 @@
                         </div>
                     </div>
                 </div>
-                
+
                 <div class="recent-transactions glass-card mt-6">
                     <div class="card-header">
                         <h2>Transaksi Terakhir</h2>
@@ -113,7 +138,9 @@
                             </thead>
                             <tbody>
                                 <!-- Data will be populated here -->
-                                <tr><td colspan="4" class="text-center text-muted">Memuat data...</td></tr>
+                                <tr>
+                                    <td colspan="4" class="text-center text-muted">Memuat data...</td>
+                                </tr>
                             </tbody>
                         </table>
                     </div>
@@ -131,10 +158,11 @@
                         <i data-lucide="plus"></i> Tambah Barang
                     </button>
                 </header>
-                
+
                 <div class="search-bar glass-card mb-4">
                     <i data-lucide="search"></i>
-                    <input type="text" id="search-item" placeholder="Cari nama barang atau ID..." onkeyup="app.filterItems()">
+                    <input type="text" id="search-item" placeholder="Cari nama barang atau ID..."
+                        onkeyup="app.filterItems()">
                 </div>
 
                 <div class="items-grid" id="items-container">
@@ -158,7 +186,7 @@
                         <label for="mode-in" class="mode-label btn-mode-in">
                             <i data-lucide="arrow-down-to-line"></i> Barang Masuk
                         </label>
-                        
+
                         <input type="radio" id="mode-out" name="scanMode" value="OUT">
                         <label for="mode-out" class="mode-label btn-mode-out">
                             <i data-lucide="arrow-up-from-line"></i> Barang Keluar
@@ -167,13 +195,15 @@
 
                     <div id="reader-container" class="reader-container">
                         <div id="reader"></div>
-                        <p class="text-muted mt-4 text-center text-sm"><i data-lucide="camera"></i> Izinkan akses kamera untuk memulai scan</p>
+                        <p class="text-muted mt-4 text-center text-sm"><i data-lucide="camera"></i> Izinkan akses kamera
+                            untuk memulai scan</p>
                     </div>
 
                     <div class="manual-input mt-4">
                         <div class="divider"><span>ATAU</span></div>
                         <form id="form-manual-entry" class="flex gap-2">
-                            <input type="text" id="manual-barcode-input" class="input-glass flex-1" placeholder="Masukkan Barcode ID manual...">
+                            <input type="text" id="manual-barcode-input" class="input-glass flex-1"
+                                placeholder="Masukkan Barcode ID manual...">
                             <button type="submit" class="btn-secondary">Proses</button>
                         </form>
                     </div>
@@ -228,24 +258,18 @@
                 </header>
 
                 <div class="glass-card mb-6">
-                    <h2>Koneksi Firebase</h2>
-                    <p class="text-muted text-sm mb-4">Aplikasi ini berjalan dengan database Firebase. Anda bisa mengatur konfigurasi Firebase Anda sendiri di sini agar data sepenuhnya milik Anda.</p>
-                    
-                    <div class="form-group">
-                        <label>Firebase Config JSON (Jika kosong, menggunakan demo DB):</label>
-                        <textarea id="firebase-config-input" class="input-glass font-mono text-sm" rows="6" placeholder='{
-  "apiKey": "...",
-  "authDomain": "...",
-  "projectId": "...",
-  ...
-}'></textarea>
-                    </div>
-                    <button class="btn-primary mt-2" onclick="app.saveFirebaseConfig()">Simpan & Reload</button>
+                    <h2>Akun Saya</h2>
+                    <p class="text-muted text-sm mb-4">Anda telah login ke sistem. Jangan lupa logout jika perangkat
+                        digunakan bersama.</p>
+                    <button class="btn-danger" onclick="app.handleLogout()">
+                        <i data-lucide="log-out"></i> Logout
+                    </button>
                 </div>
 
                 <div class="glass-card">
                     <h2>Test Printer Bluetooth</h2>
-                    <p class="text-muted text-sm mb-4">Pastikan browser Anda (khususnya Android Chrome) mendukung Web Bluetooth API dan printer sudah dinyalakan.</p>
+                    <p class="text-muted text-sm mb-4">Pastikan browser Anda (khususnya Android Chrome) mendukung Web
+                        Bluetooth API dan printer sudah dinyalakan.</p>
                     <button class="btn-secondary" onclick="app.testPrinter()">
                         <i data-lucide="printer"></i> Test Koneksi Printer
                     </button>
@@ -283,7 +307,8 @@
                     <input type="number" id="input-item-stock" class="input-glass" value="0" required>
                 </div>
                 <div class="modal-actions">
-                    <button type="button" class="btn-secondary" onclick="app.closeModal('modal-add-item')">Batal</button>
+                    <button type="button" class="btn-secondary"
+                        onclick="app.closeModal('modal-add-item')">Batal</button>
                     <button type="submit" class="btn-primary" id="btn-save-item">Simpan</button>
                 </div>
             </form>
@@ -316,7 +341,8 @@
                 <div class="modal-actions">
                     <button type="button" class="btn-danger" onclick="app.deleteItem()">Hapus</button>
                     <div class="flex gap-2">
-                        <button type="button" class="btn-secondary" onclick="app.closeModal('modal-edit-item')">Batal</button>
+                        <button type="button" class="btn-secondary"
+                            onclick="app.closeModal('modal-edit-item')">Batal</button>
                         <button type="submit" class="btn-primary">Update</button>
                     </div>
                 </div>
@@ -337,7 +363,8 @@
                 <p id="print-item-id" class="text-sm text-gray-600 mt-1">ID</p>
                 <p id="print-item-price" class="font-bold text-green-600 mt-2">Rp 0</p>
             </div>
-            <p class="text-xs text-muted text-center mb-4"><i data-lucide="info" class="inline w-3 h-3"></i> Pastikan bluetooth HP menyala dan printer siap.</p>
+            <p class="text-xs text-muted text-center mb-4"><i data-lucide="info" class="inline w-3 h-3"></i> Pastikan
+                bluetooth HP menyala dan printer siap.</p>
             <div class="modal-actions">
                 <button class="btn-primary w-full" id="btn-do-print">
                     <i data-lucide="bluetooth"></i> Print Sekarang
@@ -356,22 +383,26 @@
             <div class="mb-4">
                 <p class="text-sm text-muted">Barang:</p>
                 <h3 id="transaction-item-name" class="font-bold text-xl">Nama Barang</h3>
-                <p class="text-sm text-muted">Stok saat ini: <span id="transaction-item-stock" class="font-bold text-white">0</span></p>
+                <p class="text-sm text-muted">Stok saat ini: <span id="transaction-item-stock"
+                        class="font-bold text-white">0</span></p>
             </div>
             <form id="form-transaction">
                 <input type="hidden" id="transaction-item-id">
                 <input type="hidden" id="transaction-type">
-                
+
                 <div class="form-group">
                     <label>Jumlah</label>
-                    <input type="number" id="transaction-qty" class="input-glass text-2xl text-center" value="1" min="1" required>
+                    <input type="number" id="transaction-qty" class="input-glass text-2xl text-center" value="1" min="1"
+                        required>
                 </div>
                 <div class="form-group">
                     <label>Keterangan (Opsional)</label>
-                    <input type="text" id="transaction-note" class="input-glass" placeholder="Misal: Restock supplier A">
+                    <input type="text" id="transaction-note" class="input-glass"
+                        placeholder="Misal: Restock supplier A">
                 </div>
                 <div class="modal-actions">
-                    <button type="button" class="btn-secondary" onclick="app.closeModal('modal-transaction')">Batal</button>
+                    <button type="button" class="btn-secondary"
+                        onclick="app.closeModal('modal-transaction')">Batal</button>
                     <button type="submit" class="btn-primary" id="btn-submit-transaction">Simpan Transaksi</button>
                 </div>
             </form>
@@ -391,7 +422,8 @@
                     <li>Menyimpan stok akhir barang saat ini.</li>
                     <li>Menghapus semua riwayat transaksi untuk meringankan database.</li>
                 </ul>
-                <p class="mt-2 text-danger font-bold">Peringatan: Pastikan Anda sudah Export CSV bulan ini sebelum melanjutkan!</p>
+                <p class="mt-2 text-danger font-bold">Peringatan: Pastikan Anda sudah Export CSV bulan ini sebelum
+                    melanjutkan!</p>
             </div>
             <div class="modal-actions">
                 <button type="button" class="btn-secondary" onclick="app.closeModal('modal-tutup-buku')">Batal</button>
@@ -410,4 +442,5 @@
 
     <script src="app.js"></script>
 </body>
+
 </html>
